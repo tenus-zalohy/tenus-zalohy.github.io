@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zálohy Tenus</title>
+<meta name="description" content="Zálohy zo mzdy – Tenus">
+<meta name="theme-color" content="#eee6db">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zálohy">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #eee6db; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #3a3a3a; }
+  #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #eee6db; }
+  #nacitanie { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #eee6db; transition: opacity .3s; }
+  #nacitanie.skry { opacity: 0; pointer-events: none; }
+  #nacitanie svg { width: 72px; height: 72px; }
+  #nacitanie p { margin: 0; font-size: 15px; }
+  .bod { width: 34px; height: 4px; border-radius: 2px; background: #ecd4ac; overflow: hidden; position: relative; }
+  .bod::after { content: ""; position: absolute; inset: 0; width: 40%; background: #af824e; border-radius: 2px; animation: ide 1s ease-in-out infinite alternate; }
+  @keyframes ide { from { transform: translateX(0); } to { transform: translateX(150%); } }
+  #lista { position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); display: none; align-items: center; gap: 10px; padding: 12px 12px 12px 16px; background: #3a3a3a; color: #fff; border-radius: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.25); font-size: 14px; line-height: 1.35; z-index: 5; }
+  #lista.ukaz { display: flex; }
+  #lista .txt { flex: 1; }
+  #lista button { font: inherit; border: 0; cursor: pointer; }
+  #instaluj { background: #8a6234; color: #fff; border-radius: 999px; padding: 9px 14px; font-weight: 600; white-space: nowrap; }
+  #zavri { background: transparent; color: #fff; font-size: 22px; line-height: 1; padding: 4px 6px; opacity: .8; }
+  #chyba { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #eee6db; }
+  #chyba.ukaz { display: flex; }
+</style>
+</head>
+<body>
+<div id="nacitanie" role="status">
+  <svg viewBox="0 0 48.191 48" aria-hidden="true"><path fill="#af824e" d="M0 0V48H48.191V0H0ZM14.0584 41.5532H6.47246V20.2101H14.0584V41.5532ZM41.7186 41.5532H34.1326V20.2101H41.7186V41.5532ZM41.7186 14.0027H27.8845V41.5532H20.2985V14.0027H6.47246V6.44681H41.7186V14.0027Z"/></svg>
+  <div class="bod"></div>
+  <p id="nac-txt"></p>
+</div>
+<iframe id="app" title="Zálohy Tenus" allow="clipboard-write"></iframe>
+<div id="chyba"><p id="chyba-txt"></p></div>
+<div id="lista" role="dialog" aria-live="polite">
+  <span class="txt" id="lista-txt"></span>
+  <button type="button" id="instaluj" hidden></button>
+  <button type="button" id="zavri" aria-label="Zavrieť / Закрити">×</button>
+</div>
+<script>
+// ▼▼▼ Sem vložte odkaz na aplikáciu z Apps Script (Nasadiť → Spravovať nasadenia), končí na /exec ▼▼▼
+var APP_URL = 'https://script.google.com/macros/s/AKfycbzD9BPwKc8hXA8PK-m9HjrfOTtkhKCsWKeYs-3d4-OtGnonP5M8AJstuJvnDkT5XK1Y/exec';
+// ▲▲▲
+
+var uk = /^(uk|ru)/i.test(navigator.language || '');
+var T = uk ? {
+  nac: 'Завантаження…',
+  install: 'Встановіть застосунок «Zálohy» на телефон — значок з’явиться на екрані.',
+  btn: 'Встановити',
+  ios: 'Щоб встановити: натисніть «Поділитися» □↑ унизу → «На початковий екран».',
+  viber: 'Щоб встановити застосунок, відкрийте посилання в браузері: ⋮ угорі → «Відкрити в браузері».',
+  offline: 'Немає інтернету. Перевірте з’єднання і спробуйте знову.',
+  nastav: 'Застосунок ще не налаштовано: у файлі index.html не вставлено посилання /exec.'
+} : {
+  nac: 'Načítava sa…',
+  install: 'Nainštalujte si aplikáciu „Zálohy“ do mobilu – ikona sa objaví na ploche.',
+  btn: 'Nainštalovať',
+  ios: 'Inštalácia: ťuknite na ikonu zdieľania □↑ dole → „Pridať na plochu“.',
+  viber: 'Aplikáciu nainštalujete, keď odkaz otvoríte v prehliadači: ⋮ hore → „Otvoriť v prehliadači“.',
+  offline: 'Nie ste pripojení na internet. Skontrolujte pripojenie a skúste znova.',
+  nastav: 'Aplikácia ešte nie je nastavená: v súbore index.html chýba odkaz /exec.'
+};
+document.documentElement.lang = uk ? 'uk' : 'sk';
+document.getElementById('nac-txt').textContent = T.nac;
+
+function chyba(t) {
+  document.getElementById('chyba-txt').textContent = t;
+  document.getElementById('chyba').classList.add('ukaz');
+  document.getElementById('nacitanie').classList.add('skry');
+}
+
+// Aplikácia v rámčeku
+var frame = document.getElementById('app');
+if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(APP_URL)) {
+  chyba(T.nastav);
+} else if (!navigator.onLine) {
+  chyba(T.offline);
+  window.addEventListener('online', function () { location.reload(); });
+} else {
+  frame.addEventListener('load', function () { document.getElementById('nacitanie').classList.add('skry'); });
+  frame.src = APP_URL;
+}
+
+// Ponuka na inštaláciu (nie keď už beží ako aplikácia)
+var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+var lista = document.getElementById('lista'), btn = document.getElementById('instaluj');
+var zavrete = false;
+try { zavrete = localStorage.getItem('zalohy-instalacia-zavreta') === '1'; } catch (e) {}
+
+function ukaz(text, sTlacidlom) {
+  if (standalone || zavrete) return;
+  document.getElementById('lista-txt').textContent = text;
+  btn.hidden = !sTlacidlom;
+  btn.textContent = T.btn;
+  lista.classList.add('ukaz');
+}
+document.getElementById('zavri').addEventListener('click', function () {
+  lista.classList.remove('ukaz');
+  try { localStorage.setItem('zalohy-instalacia-zavreta', '1'); } catch (e) {}
+});
+
+var ua = navigator.userAgent;
+var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+var vnorenyPrehliadac = /Viber|FBAN|FBAV|Instagram|Line\/|WhatsApp|Telegram/i.test(ua);
+
+if (vnorenyPrehliadac) {
+  ukaz(T.viber, false);
+} else if (ios) {
+  ukaz(T.ios, false);
+}
+
+var odlozenaPonuka = null;
+window.addEventListener('beforeinstallprompt', function (e) {
+  e.preventDefault();
+  odlozenaPonuka = e;
+  ukaz(T.install, true);
+});
+btn.addEventListener('click', function () {
+  if (!odlozenaPonuka) return;
+  odlozenaPonuka.prompt();
+  odlozenaPonuka.userChoice.then(function () { odlozenaPonuka = null; lista.classList.remove('ukaz'); });
+});
+window.addEventListener('appinstalled', function () { lista.classList.remove('ukaz'); });
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(function () {});
+}
+</script>
+</body>
+</html>
